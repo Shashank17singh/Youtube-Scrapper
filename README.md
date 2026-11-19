@@ -1,10 +1,14 @@
 # YouTube Scrapper
 
-Retrieval over a YouTube playlist. A student asks a question and gets an answer plus clickable links that jump to the exact second in the exact video.
+Retrieval-Augmented Generation over YouTube playlists providing natural-language answers and citations that jump directly to exact video timestamps.
+
+---
 
 ## Overview
 
-A RAG system that answers questions by analyzing entire YouTube playlists and citing precise video timestamps. It handles Hinglish queries using BAAI/bge-m3 embeddings, stores them in Qdrant, and runs asynchronous video transcription via Faster-Whisper.
+YouTube Scrapper is an educational video search engine and conversational assistant. It ingests video playlists, extracts audio streams via `yt-dlp`, runs batched transcription with `faster-whisper` (CTranslate2), and builds semantic vector embeddings using multilingual `BAAI/bge-m3` models stored in Qdrant.
+
+When students ask questions in English or Hinglish, the query engine retrieves the most relevant video segments and generates answers. Each citation includes interactive timestamp links that call `player.seekTo()` on an embedded YouTube player, jumping directly to the exact second in the lecture where the concept was taught.
 
 ---
 
@@ -46,76 +50,91 @@ graph TD
 
 ## Features
 
-| Component                       | Description                                                                                                                                                                         |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Precise Timestamp Jumping**   | Citations call `player.seekTo()` on the embedded YouTube iframe, so clicking a source jumps inside the page rather than opening a new tab.                                          |
-| **GPU-Optimized Transcription** | Uses `faster-whisper` (CTranslate2) with batched inference to transcribe 68+ hours of video in ~8 hours.                                                                            |
-| **Idempotent Ingestion**        | Network drops or power cuts are survived safely. Re-running the ingest command resumes exactly where it left off, avoiding duplicate processing.                                    |
-| **Stateless Deployment**        | The Qdrant index is cloud-hosted and transcripts are committed to the repo, meaning the production deploy needs no persistent disk storage.                                         |
-| **Pre-computed Transcripts**    | The expensive transcription step is paid once. The generated JSON transcripts (~1.4 KB per minute of video) are committed so others can build the search engine in seconds locally. |
+| Feature | Description |
+| ------- | ----------- |
+| **Interactive Timestamp Seeking** | Citations bind directly to the embedded YouTube iframe API (`seekTo()`) to jump without leaving the page |
+| **High-Throughput Transcription** | CTranslate2-accelerated `faster-whisper` with batched inference transcribing 68+ hours of lecture video in ~8 hours |
+| **Multilingual Hinglish Retrieval** | `BAAI/bge-m3` dense embeddings delivering high semantic retrieval accuracy across mixed English and Hindi queries |
+| **Idempotent Ingestion Pipeline** | Automatic resume markers and cached transcript states survive network interruptions without reprocessing |
+| **Bundled Transcripts** | Pre-computed JSON transcripts (~1.4 KB per minute of video) are committed to allow local indexing in seconds |
+| **Stateless Serving Architecture** | Cloud-managed Qdrant indices and lightweight FastAPI web services requiring zero persistent local disk |
 
 ---
 
 ## Technology Stack
 
-| Component            | Technologies                           |
-| :------------------- | :------------------------------------- |
-| **Audio Extraction** | `yt-dlp`, `PyAV`                       |
-| **Transcription**    | `faster-whisper`                       |
-| **Embeddings**       | `sentence-transformers`, `BAAI/bge-m3` |
-| **Vector Database**  | `Qdrant Cloud`                         |
-| **LLM**              | `Groq`                                 |
-| **CLI & Tools**      | `typer`, `rich`, `uv`                  |
-| **API & Serving**    | `FastAPI`, `uvicorn`                   |
-| **Frontend**         | Vanilla HTML/JS, YouTube IFrame API    |
+| Component | Technologies |
+| :-------- | :----------- |
+| **Audio Extraction** | `yt-dlp`, `PyAV` |
+| **Speech-to-Text** | `faster-whisper` (CTranslate2) |
+| **Embeddings** | `sentence-transformers`, `BAAI/bge-m3` |
+| **Vector Database** | `Qdrant Cloud` |
+| **LLM Inference** | `Groq` API |
+| **CLI & Tools** | `typer`, `rich`, `uv` |
+| **API & Serving** | `FastAPI`, `uvicorn` |
+| **Frontend** | Vanilla HTML5 / JavaScript, YouTube IFrame Player API |
+| **Testing & Quality** | `pytest`, `ruff` |
 
 ---
 
 ## Project Structure
 
-```text
+```
 Youtube-Scrapper/
 ├── api/
-│   ├── static/               # HTML UI with YouTube IFrame API
-│   └── main.py               # FastAPI application backend
+│   ├── static/               # HTML5 frontend with embedded YouTube player
+│   └── main.py               # FastAPI backend service
 ├── eval/
-│   └── golden.json           # Evaluation golden set (Hits/Refusals)
-├── transcripts/              # Pre-computed transcription JSONs
+│   └── golden.json           # Retrieval evaluation golden benchmark set
+├── transcripts/              # Pre-computed transcription JSON files
 ├── ytrag/
-│   ├── answer.py             # LLM response logic
+│   ├── answer.py             # LLM response generation and prompt templates
 │   ├── chunk.py              # Time-window chunking algorithms
-│   ├── cli.py                # Typer CLI application
-│   ├── config.py             # Environment configuration
+│   ├── cli.py                # Typer CLI administration suite
+│   ├── config.py             # Settings and environment loader
 │   ├── embed.py              # SentenceTransformer model wrapper
-│   ├── evaluate.py           # Evaluation pipeline
-│   ├── index.py              # Qdrant upsert/search logic
-│   ├── playlist.py           # yt-dlp metadata extraction
-│   └── transcribe.py         # faster-whisper inference
-├── pyproject.toml            # Dependencies and metadata
-├── uv.lock                   # Lockfile managed by uv
-└── README.md                 # Project documentation
+│   ├── evaluate.py           # Evaluation scoring harness
+│   ├── index.py              # Qdrant upsert and hybrid vector search
+│   ├── playlist.py           # yt-dlp metadata and audio downloader
+│   └── transcribe.py         # faster-whisper inference runner
+├── tests/
+│   ├── test_chunking.py      # Unit tests for time-window splitting
+│   └── test_rate_limit.py    # API rate limiter tests
+├── Dockerfile                # Production container definition
+├── pyproject.toml            # Project dependencies and packaging
+└── README.md
 ```
 
 ---
 
-## Setup & Execution
+## Setup and Installation
 
-### 1. Environment Initialization
+### Prerequisites
+
+- Python 3.11+
+- [`uv`](https://docs.astral.sh/uv/) package manager
+- A [Groq API key](https://console.groq.com/keys)
+- A [Qdrant Cloud account](https://cloud.qdrant.io/) (free cluster)
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/Shashank17singh/Youtube-Scrapper.git
 cd Youtube-Scrapper
-uv venv --python 3.11
 uv sync
 ```
 
-_(Optional for Windows GPU users)_: `uv sync --extra cuda`
+*(Optional for CUDA GPU acceleration)*:
 
-### 2. Environment Variables
-
-Keys come from the repository root `.env`. Create an `.env` file and set your keys:
-
+```bash
+uv sync --extra cuda
 ```
+
+### 2. Configure environment variables
+
+Create a `.env` file in the root directory:
+
+```env
 GROQ_API_KEY=your_groq_key
 QDRANT_URL=your_qdrant_url
 QDRANT_API_KEY=your_qdrant_key
@@ -123,36 +142,58 @@ YTRAG_LLM_BACKEND=groq
 YTRAG_ROOT=.
 ```
 
-### 3. Running the App
+### 3. Build index and launch application
 
-Since the expensive transcripts are already bundled in the `/transcripts` folder, you don't need to re-transcribe. You only need to build the local index from them.
+Build the search index from pre-computed transcripts:
 
 ```bash
 uv run ytrag reindex
+```
+
+Start the web application:
+
+```bash
 uv run ytrag serve
 ```
 
-Then navigate to `http://127.0.0.1:8000`.
+Navigate to `http://localhost:8000` in your browser.
 
-### 4. Ingesting New Playlists (Optional)
+---
 
-If you wish to ingest a brand new playlist from scratch:
+## Running the Tests
+
+Execute automated tests:
 
 ```bash
-uv run ytrag ingest --playlist "<PLAYLIST_URL>"
+uv run pytest tests/
+```
+
+Run static code analysis and linting:
+
+```bash
+uv run ruff check .
 ```
 
 ---
 
 ## Deployment
 
-This project runs on platforms like Render or Railway.
+The application is containerized and deployable to container platforms (such as Render or Railway):
 
-- Connect your GitHub repository.
-- **Build Command:** `curl -LsSf https://astral.sh/uv/install.sh | sh && /opt/render/project/.cargo/bin/uv sync`
-- **Start Command:** `uvicorn api.main:app --host 0.0.0.0 --port $PORT`
-- _Make sure to populate your Environment Variables (`GROQ_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, `YTRAG_ROOT=.`) in your hosting dashboard._
+```bash
+docker build -t youtube-scrapper .
+docker run -p 8000:8000 --env-file .env youtube-scrapper
+```
 
 ---
 
+## Known Limitations
 
+- Speech recognition accuracy for technical jargon in conversational Hinglish depends on phonetic clarity in the original audio recordings.
+- The YouTube IFrame API requires video playback permissions to be enabled by the original video creator.
+
+---
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
