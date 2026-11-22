@@ -187,10 +187,10 @@ docker run -p 8000:8000 --env-file .env youtube-scrapper
 
 ---
 
-## Known Limitations
+## Operational Considerations & Limitations
 
-- Speech recognition accuracy for technical jargon in conversational Hinglish depends on phonetic clarity in the original audio recordings.
-- The YouTube IFrame API requires video playback permissions to be enabled by the original video creator.
+- **Acoustic Clarity & Dialect Handling**: Automated speech-to-text accuracy across mixed conversational Hinglish depends on audio recording quality and microphone clarity.
+- **Video Embedding Permissions**: In-browser synchronized playback relies on the YouTube IFrame API and respects third-party embedding permissions configured by content owners.
 
 ---
 
