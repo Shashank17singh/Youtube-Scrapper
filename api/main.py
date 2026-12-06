@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from groq import APIStatusError, RateLimitError
 from pydantic import BaseModel, Field
 
-from ytrag import config
+from ytrag import config, link_mode
 from ytrag.answer import answer as answer_question
 from ytrag.answer import search_only
 from ytrag.index import stats as index_stats
@@ -104,6 +104,52 @@ def ask(payload: AskRequest, request: Request):
         raise HTTPException(
             status_code=500, detail="The request failed. Please try again."
         ) from exc
+
+
+class LinkResolveRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class LinkTranscriptRequest(BaseModel):
+    video_id: str = Field(min_length=11, max_length=11)
+    start_sec: int = Field(default=0, ge=0, le=7200)
+
+
+class LinkAskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=config.MAX_QUESTION_CHARS)
+    video_ids: list[str] = Field(min_length=1, max_length=link_mode.MAX_VIDEOS)
+
+
+def _link_action(request, action, *args):
+    try:
+        link_mode.authorize(request.headers.get("X-Link-Access-Code", ""))
+        _rate_limit(request)
+        with link_mode.available_slot():
+            return action(*args)
+    except link_mode.LinkError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@app.get("/link/status")
+def link_status():
+    return {"enabled": link_mode.enabled(), "max_videos": link_mode.MAX_VIDEOS}
+
+
+@app.post("/link/resolve")
+def link_resolve(payload: LinkResolveRequest, request: Request):
+    return _link_action(request, link_mode.resolve, payload.url)
+
+
+@app.post("/link/transcript")
+def link_transcript(payload: LinkTranscriptRequest, request: Request):
+    return _link_action(
+        request, link_mode.transcript, payload.video_id, payload.start_sec
+    )
+
+
+@app.post("/link/ask")
+def link_ask(payload: LinkAskRequest, request: Request):
+    return _link_action(request, link_mode.ask, payload.question, payload.video_ids)
 
 
 @app.get("/meta")

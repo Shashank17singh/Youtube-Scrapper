@@ -197,3 +197,25 @@ docker run -p 8000:8000 --env-file .env youtube-scrapper
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+## Ask about a link you provide
+
+Set `GEMINI_API_KEY` on the server and enable `YTRAG_ENABLE_LINK_MODE=1`, then
+restart the FastAPI app. Open **Use your own YouTube video or playlist** and
+paste a public video URL or the playlist's `/playlist?list=...` URL. Click a
+transcript line or an answer citation to seek in the embedded player. The
+built-in playlist still uses its original index. No key is sent to the browser.
+If hosting publicly, set `YTRAG_LINK_ACCESS_CODE` or put the routes behind
+authentication before enabling them, to protect the server's Gemini quota.
+
+The playlist listing uses yt-dlp for metadata only, or the YouTube Data API if
+`YOUTUBE_DATA_API_KEY` is configured. This separate key is useful when YouTube
+blocks metadata lookups from a hosting provider. Gemini receives the public
+video URL and generates transcripts, not the creator's captions. Timestamps are
+approximate. Imports default to at most 10 videos and 60 minutes per video,
+configurable through `.env.example`. A watch URL with both video and playlist
+IDs imports only that video. Failed or unavailable videos are reported and
+skipped. Transcript caching is in memory, so imports may need to be repeated on
+restart or eviction; run a single server worker for link mode. Link answers use
+only the selected cached transcripts, with keyword-based excerpt selection for
+larger sets. There is no shared Qdrant write for imported content.

@@ -631,6 +631,31 @@ textarea:disabled {
 
     <main>
       <section>
+        <details id="linkMode" style="margin-bottom: 1.25rem" hidden>
+          <summary>Use your own YouTube video or playlist</summary>
+          <form id="linkForm" style="margin: .75rem 0;">
+            <label for="linkUrl">Public YouTube link</label>
+            <div class="search-wrap">
+              <input id="linkUrl" type="url" required maxlength="2048"
+                     placeholder="https://www.youtube.com/playlist?list=…"
+                     style="padding-left: 1rem">
+              <button id="linkBtn" class="search-btn" type="submit">Import</button>
+            </div>
+            <details style="margin-top: .5rem;">
+              <summary>Access code (only if configured by the server)</summary>
+              <input id="linkCode" type="password" autocomplete="off" maxlength="256"
+                     aria-label="Link mode access code">
+            </details>
+          </form>
+          <p id="linkStatus" role="status">Gemini generates transcripts and approximate timestamps.</p>
+          <button id="clearLink" class="explain" type="button" hidden>Use built-in playlist</button>
+          <div id="linkTranscript" hidden>
+            <label for="linkVideo">Transcript video</label>
+            <select id="linkVideo"></select>
+            <div id="linkLines" style="max-height: 20rem; overflow:auto;"></div>
+          </div>
+        </details>
+
         <form id="askForm">
           <div class="search-wrap">
             <svg aria-hidden="true"
@@ -942,12 +967,134 @@ textarea:disabled {
           : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
       }
 
+      // ---------- public link mode ----------
+      let imported = [];
+      const setLinkStatus = (message) => { $("linkStatus").textContent = message; };
+      fetch("/link/status").then((r) => r.json()).then((data) => {
+        if (data.enabled) {
+          $("linkMode").hidden = false;
+          setLinkStatus(`Import a public video or playlist (up to ${data.max_videos} videos). Gemini timestamps are approximate.`);
+        }
+      }).catch(() => {});
+
+      async function linkPost(path, payload) {
+        const headers = { "Content-Type": "application/json" };
+        if ($("linkCode").value) headers["X-Link-Access-Code"] = $("linkCode").value;
+        const response = await fetch(path, {
+          method: "POST", headers, body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid link mode request.");
+        return data;
+      }
+
+      function updateTranscript() {
+        const v = imported[Number($("linkVideo").value)];
+        const lines = $("linkLines");
+        lines.replaceChildren();
+        if (!v) return;
+        for (const segment of v.segments) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "result";
+          b.textContent = `${fmt(segment.start_sec)}  ${segment.text}`;
+          b.onclick = () => jump(v.video_id, segment.start_sec, v.title, b);
+          lines.appendChild(b);
+        }
+      }
+      $("linkVideo").addEventListener("change", updateTranscript);
+
+      function showMode() {
+        const custom = imported.length > 0;
+        $("linkTranscript").hidden = !custom;
+        $("clearLink").hidden = !custom;
+        $("explainWrap").hidden = true;
+        $("answer").hidden = true;
+        $("resultsLabel").textContent = custom ? "Timestamped sources" : "Results";
+        resultsEl.className = "empty-state";
+        resultsEl.textContent = custom ? "Ask a question about the imported videos." : "Search the built-in videos.";
+        askBtn.textContent = custom ? "Ask" : "Search";
+        input.placeholder = custom ? "Ask about the imported videos…" : "Ask anything covered in the videos…";
+      }
+      $("clearLink").addEventListener("click", () => {
+        imported = [];
+        showMode();
+        setLinkStatus("Using the built-in playlist. Paste another link to switch back.");
+      });
+
+      $("linkForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const bot = $("linkBtn");
+        if (bot.disabled || askBtn.disabled) return;
+        bot.disabled = true;
+        $("clearLink").disabled = true;
+        askBtn.disabled = true;
+        setLinkStatus("Checking the YouTube link…");
+        const fresh = [];
+        try {
+          const data = await linkPost("/link/resolve", {url: $("linkUrl").value.trim()});
+          const failures = [];
+          for (const [i, video] of data.videos.entries()) {
+            setLinkStatus(`Transcribing ${i + 1} of ${data.videos.length}: ${video.title}`);
+            try {
+              let start = 0, result;
+              do {
+                result = await linkPost("/link/transcript", {video_id: video.video_id, start_sec: start});
+                start = result.next_start;
+                if (start !== null) {
+                  setLinkStatus(`Transcribing ${i + 1} of ${data.videos.length}: ${result.title} (${fmt(start)} / ${fmt(result.duration)})`);
+                }
+              } while (start !== null);
+              fresh.push(result);
+            } catch (err) {
+              failures.push(`${video.title}: ${err.message}`);
+            }
+          }
+          if (!fresh.length) throw new Error(failures[0] || "No transcripts could be imported.");
+          imported = fresh;
+          $("linkVideo").replaceChildren(...fresh.map((video, i) => new Option(video.title, i)));
+          showMode();
+          updateTranscript();
+          const skips = failures.length + data.skipped;
+          setLinkStatus(`Ready: ${fresh.length} video(s).${skips ? ` Skipped ${skips} unavailable video(s).` : ""} Gemini timestamps are approximate.${failures.length ? ` First issue: ${failures[0]}` : ""}`);
+        } catch (err) {
+          setLinkStatus(String(err.message || err) + (imported.length ? " Your previous import is still active." : ""));
+        } finally {
+          bot.disabled = false;
+          $("clearLink").disabled = false;
+          askBtn.disabled = false;
+        }
+      });
+
       // ---------- search ----------
       let lastQuery = "";
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const question = input.value.trim();
-        if (!question) return;
+        if (!question || askBtn.disabled) return;
+        if (imported.length) {
+          askBtn.disabled = true;
+          $("linkBtn").disabled = true;
+          $("clearLink").disabled = true;
+          $("answer").hidden = false;
+          $("answer").textContent = "Looking through the imported transcripts…";
+          resultsEl.textContent = "";
+          try {
+            const data = await linkPost("/link/ask", {
+              question, video_ids: imported.map((video) => video.video_id),
+            });
+            if (data.citations.length) renderResults({ results: data.citations, confident: true });
+            $("explainWrap").hidden = true;
+            renderAnswer(data, true);
+          } catch (err) {
+            $("answer").textContent = String(err.message || err);
+          } finally {
+            askBtn.disabled = false;
+            $("linkBtn").disabled = false;
+            $("clearLink").disabled = false;
+          }
+          return;
+        }
         lastQuery = question;
 
         askBtn.disabled = true;
@@ -1045,7 +1192,7 @@ textarea:disabled {
         }
       });
 
-      function renderAnswer(result) {
+      function renderAnswer(result, custom = false) {
         const answerEl = $("answer");
         const citations = result.citations || [];
         answerEl.className = "answer" + (result.grounded ? "" : " refused");
@@ -1067,8 +1214,8 @@ textarea:disabled {
         if (!result.grounded) {
           const note = document.createElement("div");
           note.className = "refusal-note";
-          note.textContent =
-            "The indexed videos did not cover this topic closely enough to generate a grounded summary.";
+          note.textContent = custom ? "Try a question about the imported videos."
+            : "The indexed videos did not cover this topic closely enough to generate a grounded summary.";
           answerEl.appendChild(note);
         }
       }
