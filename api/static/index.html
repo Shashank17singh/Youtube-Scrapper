@@ -642,7 +642,10 @@ textarea:disabled {
               <button id="linkBtn" class="search-btn" type="submit">Import</button>
             </div>
             <details style="margin-top: .5rem;">
-              <summary>Access code (only if configured by the server)</summary>
+              <summary>Import options</summary>
+              <label for="linkDuration">Exact duration for one video (optional, e.g. 12:34)</label>
+              <input id="linkDuration" type="text" placeholder="MM:SS or H:MM:SS" maxlength="9">
+              <label for="linkCode">Access code (if configured by the server)</label>
               <input id="linkCode" type="password" autocomplete="off" maxlength="256"
                      aria-label="Link mode access code">
             </details>
@@ -1032,14 +1035,26 @@ textarea:disabled {
         setLinkStatus("Checking the YouTube link…");
         const fresh = [];
         try {
-          const data = await linkPost("/link/resolve", {url: $("linkUrl").value.trim()});
+          const sourceUrl = $("linkUrl").value.trim();
+          const duration = $("linkDuration").value.trim();
+          const isSingle = new URL(sourceUrl).pathname.replace(/\/$/, "") !== "/playlist";
+          let durationHint = null;
+          if (duration && isSingle) {
+            if (!/^(?:[0-2]:)?[0-9]{1,3}:[0-5][0-9]$/.test(duration)) {
+              throw new Error("Enter the exact duration as MM:SS or H:MM:SS.");
+            }
+            durationHint = duration.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
+          }
+          const data = await linkPost("/link/resolve", {url: sourceUrl});
           const failures = [];
           for (const [i, video] of data.videos.entries()) {
             setLinkStatus(`Transcribing ${i + 1} of ${data.videos.length}: ${video.title}`);
             try {
               let start = 0, result;
               do {
-                result = await linkPost("/link/transcript", {video_id: video.video_id, start_sec: start});
+                result = await linkPost("/link/transcript", {
+                  video_id: video.video_id, start_sec: start, duration_hint: durationHint,
+                });
                 start = result.next_start;
                 if (start !== null) {
                   setLinkStatus(`Transcribing ${i + 1} of ${data.videos.length}: ${result.title} (${fmt(start)} / ${fmt(result.duration)})`);

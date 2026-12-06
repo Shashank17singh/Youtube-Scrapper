@@ -157,3 +157,23 @@ def test_off_by_default(monkeypatch):
         ).status_code
         == 404
     )
+
+
+def test_manual_duration_for_single_video_when_metadata_unavailable(monkeypatch):
+    def blocked(*_args, **_kwargs):
+        raise mode.LinkError(502, "metadata unavailable")
+
+    monkeypatch.setattr(mode, "_extract", blocked)
+    monkeypatch.setattr(
+        mode,
+        "_transcript_window",
+        lambda vid, start, end: [
+            {"start_sec": start, "text": f"First speech from {vid}, ending at {end}"},
+        ],
+    )
+    with pytest.raises(mode.LinkError, match="enter its exact duration"):
+        mode.transcript(VID1)
+    result = mode.transcript(VID1, duration_hint=149)
+    assert result["next_start"] is None and result["duration"] == 149
+    assert result["segments"][0]["start_sec"] == 0
+    assert mode.transcript(VID1, duration_hint=151)["duration"] == 151

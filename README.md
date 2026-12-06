@@ -219,3 +219,9 @@ skipped. Transcript caching is in memory, so imports may need to be repeated on
 restart or eviction; run a single server worker for link mode. Link answers use
 only the selected cached transcripts, with keyword-based excerpt selection for
 larger sets. There is no shared Qdrant write for imported content.
+
+If a hosting provider cannot retrieve video metadata, enter the exact duration
+for a single public video under **Import options**. The app uses it only as a
+fallback, still sends the public link to Gemini, and enforces the configured
+duration limit. Playlist discovery requires working yt-dlp listing in the
+hosting environment or a separate YouTube Data API v3 key.

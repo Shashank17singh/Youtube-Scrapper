@@ -113,6 +113,7 @@ class LinkResolveRequest(BaseModel):
 class LinkTranscriptRequest(BaseModel):
     video_id: str = Field(min_length=11, max_length=11)
     start_sec: int = Field(default=0, ge=0, le=7200)
+    duration_hint: int | None = Field(default=None, ge=1, le=7200)
 
 
 class LinkAskRequest(BaseModel):
@@ -143,7 +144,11 @@ def link_resolve(payload: LinkResolveRequest, request: Request):
 @app.post("/link/transcript")
 def link_transcript(payload: LinkTranscriptRequest, request: Request):
     return _link_action(
-        request, link_mode.transcript, payload.video_id, payload.start_sec
+        request,
+        link_mode.transcript,
+        payload.video_id,
+        payload.start_sec,
+        payload.duration_hint,
     )
 
 

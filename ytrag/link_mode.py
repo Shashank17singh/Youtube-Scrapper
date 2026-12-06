@@ -329,14 +329,31 @@ def _transcript_window(vid: str, start: int, end: int) -> list[dict]:
         ) from exc
 
 
-def _cache_video(vid: str) -> dict:
+def _cache_video(vid: str, duration_hint: int | None = None) -> dict:
     url = watch_url(vid)
     with _CACHE_LOCK:
         item = _CACHE.get(vid)
-        if item:
+        if item and (
+            not item.get("manual_duration")
+            or duration_hint == item["duration"]
+            or duration_hint is None
+        ):
             _CACHE.move_to_end(vid)
             return item
-    row = _extract(url, playlist=False)
+    manual_duration = False
+    try:
+        row = _extract(url, playlist=False)
+    except LinkError as exc:
+        if exc.status != 502:
+            raise
+        if duration_hint is None:
+            raise LinkError(
+                502,
+                "YouTube metadata could not be loaded. For one public video, "
+                "enter its exact duration and retry. Playlists may require the server's YouTube Data API key.",
+            ) from exc
+        manual_duration = True
+        row = {"id": vid, "duration": duration_hint}
     if row.get("id") != vid or not _is_public(row) or row.get("is_live"):
         raise LinkError(
             422, "Gemini link mode requires a public, recorded YouTube video."
@@ -348,15 +365,18 @@ def _cache_video(vid: str) -> dict:
             f"Video duration must be known and at most {MAX_SECONDS // 60} minutes.",
         )
     with _CACHE_LOCK:
-        item = _CACHE.setdefault(
-            vid,
-            {
+        existing = _CACHE.get(vid)
+        if not existing or (
+            existing.get("manual_duration") and existing["duration"] != duration
+        ):
+            _CACHE[vid] = {
                 "video_id": vid,
-                "title": str(row.get("title") or vid),
+                "title": str(row.get("title") or f"YouTube video {vid}"),
                 "duration": duration,
                 "windows": {},
-            },
-        )
+                "manual_duration": manual_duration,
+            }
+        item = _CACHE[vid]
         _CACHE.move_to_end(vid)
         while len(_CACHE) > _CACHE_MAX:
             _CACHE.popitem(last=False)
@@ -379,9 +399,9 @@ def _serialize(item: dict) -> dict:
     }
 
 
-def transcript(vid: str, start: int = 0) -> dict:
+def transcript(vid: str, start: int = 0, duration_hint: int | None = None) -> dict:
     # One bounded generation per HTTP request; callers can resume after a timeout.
-    item = _cache_video(vid)
+    item = _cache_video(vid, duration_hint)
     duration = item["duration"]
     if start < 0 or start >= duration or start % WINDOW_SECONDS:
         raise LinkError(422, "Invalid transcript window.")
