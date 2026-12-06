@@ -641,7 +641,7 @@ textarea:disabled {
                      style="padding-left: 1rem">
               <button id="linkBtn" class="search-btn" type="submit">Import</button>
             </div>
-            <details style="margin-top: .5rem;">
+            <details id="importOptions" style="margin-top: .5rem;" open>
               <summary>Import options</summary>
               <label for="linkDuration">Exact duration for one video (optional, e.g. 12:34)</label>
               <input id="linkDuration" type="text" placeholder="MM:SS or H:MM:SS" maxlength="9">
@@ -707,8 +707,8 @@ textarea:disabled {
             </svg>
             Generate AI summary
           </button>
-          <div id="answer" hidden></div>
         </div>
+        <div id="answer" role="status" hidden></div>
 
         <!-- Setup instructions shown when index is empty -->
         <div id="setupCard" class="setup-card" hidden>
@@ -837,27 +837,29 @@ textarea:disabled {
         nowPlaying = $("nowPlaying");
 
       // ---------- stats ----------
-      Promise.all([
-        fetch("/meta")
-          .then((r) => r.json())
-          .catch(() => ({})),
-        fetch("/stats")
-          .then((r) => r.json())
-          .catch(() => ({})),
-      ]).then(([m, s]) => {
-        const lectures = m.lectures ?? 0;
-        const hours = m.hours ?? 0;
-        const chunks = s.chunks ?? 0;
-        $("statLectures").textContent = lectures;
-        $("statHours").textContent = hours;
-        $("statChunks").textContent = chunks.toLocaleString();
-
-        // Show setup instructions if nothing is indexed
-        if (chunks === 0) {
-          $("setupCard").hidden = false;
-          resultsEl.textContent =
-            "No content indexed yet. Follow the steps below to get started.";
+      let builtinState = "loading";
+      function showBuiltinStatus() {
+        if (imported.length > 0 || $("linkMode").open || askBtn.disabled || input.value.trim()) {
+          $("setupCard").hidden = true;
+          return;
         }
+        $("setupCard").hidden = builtinState !== "empty";
+        if (builtinState === "empty") {
+          resultsEl.textContent = "No content has been indexed for the built-in playlist.";
+        } else if (builtinState === "unavailable") {
+          resultsEl.textContent = "The built-in playlist index is temporarily unavailable. You can still import a YouTube link above.";
+        }
+      }
+
+      Promise.all([
+        fetch("/meta").then((r) => r.ok ? r.json() : null).catch(() => null),
+        fetch("/stats").then((r) => r.ok ? r.json() : null).catch(() => null),
+      ]).then(([m, s]) => {
+        $("statLectures").textContent = m?.lectures ?? "-";
+        $("statHours").textContent = m?.hours ?? "-";
+        $("statChunks").textContent = s?.chunks?.toLocaleString() ?? "-";
+        builtinState = typeof s?.chunks !== "number" ? "unavailable" : s.chunks === 0 ? "empty" : "ready";
+        showBuiltinStatus();
       });
 
       // ---------- YouTube player ----------
@@ -972,6 +974,16 @@ textarea:disabled {
 
       // ---------- public link mode ----------
       let imported = [];
+      $("linkMode").addEventListener("toggle", () => {
+        if ($("linkMode").open) {
+          $("setupCard").hidden = true;
+          if (!imported.length && ["empty", "unavailable"].includes(builtinState)) {
+            resultsEl.textContent = "Import a video or playlist to get started.";
+          }
+        } else {
+          showBuiltinStatus();
+        }
+      });
       const setLinkStatus = (message) => { $("linkStatus").textContent = message; };
       fetch("/link/status").then((r) => r.json()).then((data) => {
         if (data.enabled) {
@@ -987,7 +999,13 @@ textarea:disabled {
           method: "POST", headers, body: JSON.stringify(payload),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid link mode request.");
+        if (!response.ok) {
+          if (response.status === 403) {
+            $("importOptions").open = true;
+            $("linkCode").focus();
+          }
+          throw new Error(typeof data.detail === "string" ? data.detail : "Invalid link mode request.");
+        }
         return data;
       }
 
@@ -1018,6 +1036,8 @@ textarea:disabled {
         resultsEl.textContent = custom ? "Ask a question about the imported videos." : "Search the built-in videos.";
         askBtn.textContent = custom ? "Ask" : "Search";
         input.placeholder = custom ? "Ask about the imported videos…" : "Ask anything covered in the videos…";
+        $("setupCard").hidden = true;
+        if (!custom) showBuiltinStatus();
       }
       $("clearLink").addEventListener("click", () => {
         imported = [];
@@ -1100,6 +1120,7 @@ textarea:disabled {
             });
             if (data.citations.length) renderResults({ results: data.citations, confident: true });
             $("explainWrap").hidden = true;
+            $("answer").hidden = false;
             renderAnswer(data, true);
           } catch (err) {
             $("answer").textContent = String(err.message || err);
@@ -1127,6 +1148,9 @@ textarea:disabled {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ question }),
           });
+          if (!res.ok && res.status >= 500) {
+            throw new Error("The built-in playlist index is temporarily unavailable. Try importing a YouTube link instead.");
+          }
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
           renderResults(data);
