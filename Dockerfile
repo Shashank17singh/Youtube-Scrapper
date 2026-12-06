@@ -6,9 +6,11 @@ WORKDIR /app
 COPY . ./
 
 # Install only what the serve command needs at runtime.
-# faster-whisper (~2GB) and yt-dlp are for local ingestion only - skip them.
+# Skip faster-whisper; hosted link mode uses yt-dlp only for metadata.
+# Gemini handles transcription without downloading audio on Render.
 RUN pip install --no-cache-dir \
     "qdrant-client>=1.19.0" \
+    "yt-dlp>=2026.1.26" \
     "groq>=1.6.0" \
     "python-dotenv>=1.2.3" \
     "typer>=0.21.0" \
