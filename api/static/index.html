@@ -1053,7 +1053,7 @@ textarea:disabled {
               let start = 0, result;
               do {
                 result = await linkPost("/link/transcript", {
-                  video_id: video.video_id, start_sec: start, duration_hint: durationHint,
+                  video_id: video.video_id, start_sec: start, duration_hint: video.duration ?? durationHint,
                 });
                 start = result.next_start;
                 if (start !== null) {

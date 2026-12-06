@@ -227,7 +227,16 @@ def resolve(url: str) -> dict:
             skipped += 1
             continue
         vid = row["id"]
-        videos.setdefault(vid, {"video_id": vid, "title": str(row.get("title") or vid)})
+        info = {"video_id": vid, "title": str(row.get("title") or vid)}
+        duration = row.get("duration")
+        if (
+            isinstance(duration, (float, int))
+            and not isinstance(duration, bool)
+            and math.isfinite(duration)
+            and 1 <= duration <= 7200
+        ):
+            info["duration"] = int(duration)
+        videos.setdefault(vid, info)
     if not videos:
         raise LinkError(422, "No accessible public videos were found in this playlist.")
     return {"videos": list(videos.values()), "skipped": skipped}

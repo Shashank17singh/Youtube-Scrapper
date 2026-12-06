@@ -76,7 +76,7 @@ def test_playlist_and_video_flow_through_api(monkeypatch):
     def extract(url, playlist):
         if playlist:
             return [
-                {"id": VID1, "title": "First"},
+                {"id": VID1, "title": "First", "duration": 250},
                 {"id": VID2, "title": "Second"},
                 {"id": VID1, "title": "Duplicate"},
                 {"id": "aaaaaaaaaaa", "availability": "private"},
@@ -106,7 +106,7 @@ def test_playlist_and_video_flow_through_api(monkeypatch):
     assert group.status_code == 200, group.text
     assert group.json() == {
         "videos": [
-            {"video_id": VID1, "title": "First"},
+            {"video_id": VID1, "title": "First", "duration": 250},
             {"video_id": VID2, "title": "Second"},
         ],
         "skipped": 1,
