@@ -674,13 +674,13 @@ textarea:disabled {
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-3.5-3.5" />
             </svg>
-            <input aria-label="Ask anything covered in the videos…"
+            <input aria-label="Ask a question or paste a YouTube link"
               id="q"
               type="text"
               maxlength="500"
               autocomplete="off"
               autofocus
-              placeholder="Ask anything covered in the videos…"
+              placeholder="Ask a question or paste a YouTube link"
             />
             <button class="search-btn" id="askBtn" type="submit">Search</button>
           </div>
@@ -989,12 +989,13 @@ textarea:disabled {
         if (data.enabled) {
           $("linkMode").hidden = false;
           setLinkStatus(`Import a public video or playlist (up to ${data.max_videos} videos). Gemini timestamps are approximate.`);
+          syncMainButton();
         }
       }).catch(() => {});
 
       async function linkPost(path, payload) {
         const headers = { "Content-Type": "application/json" };
-        if ($("linkCode").value) headers["X-Link-Access-Code"] = $("linkCode").value;
+        if ($("linkCode").value) headers["X-Link-Access-Code"] = $("linkCode").value.trim();
         const response = await fetch(path, {
           method: "POST", headers, body: JSON.stringify(payload),
         });
@@ -1025,6 +1026,46 @@ textarea:disabled {
       }
       $("linkVideo").addEventListener("change", updateTranscript);
 
+      function pastedYouTubeLink(value) {
+        const trimmed = value.trim();
+        const candidate = /^(?:(?:www|m)\.)?youtube\.com\/|^youtu\.be\//i.test(trimmed)
+          ? `https://${trimmed}` : trimmed;
+        try {
+          const url = new URL(candidate);
+          if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+          if (!["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(url.hostname)) return "";
+          return url.href;
+        } catch {
+          return "";
+        }
+      }
+
+      function syncMainButton() {
+        if (askBtn.disabled) return;
+        askBtn.textContent = pastedYouTubeLink(input.value) ? "Import link" : imported.length ? "Ask" : "Search";
+      }
+      input.addEventListener("input", syncMainButton);
+
+      function routeLinkFromSearch(url) {
+        if ($("linkMode").hidden) {
+          resultsEl.className = "empty-state";
+          resultsEl.textContent = "YouTube link import is not available on this server right now.";
+          return;
+        }
+        $("linkMode").open = true;
+        $("importOptions").open = true;
+        if ($("linkUrl").value !== url) $("linkDuration").value = "";
+        $("linkUrl").value = url;
+        input.value = "";
+        syncMainButton();
+        if ($("linkCode").value.trim()) {
+          $("linkForm").requestSubmit();
+        } else {
+          setLinkStatus("Link copied here. Enter your access code, then tap Import.");
+          $("linkCode").focus();
+        }
+      }
+
       function showMode() {
         const custom = imported.length > 0;
         $("linkTranscript").hidden = !custom;
@@ -1034,8 +1075,8 @@ textarea:disabled {
         $("resultsLabel").textContent = custom ? "Timestamped sources" : "Results";
         resultsEl.className = "empty-state";
         resultsEl.textContent = custom ? "Ask a question about the imported videos." : "Search the built-in videos.";
-        askBtn.textContent = custom ? "Ask" : "Search";
-        input.placeholder = custom ? "Ask about the imported videos…" : "Ask anything covered in the videos…";
+        syncMainButton();
+        input.placeholder = custom ? "Ask about the imported videos or paste another link…" : "Ask a question or paste a YouTube link";
         $("setupCard").hidden = true;
         if (!custom) showBuiltinStatus();
       }
@@ -1098,6 +1139,7 @@ textarea:disabled {
           bot.disabled = false;
           $("clearLink").disabled = false;
           askBtn.disabled = false;
+          syncMainButton();
         }
       });
 
@@ -1107,6 +1149,11 @@ textarea:disabled {
         e.preventDefault();
         const question = input.value.trim();
         if (!question || askBtn.disabled) return;
+        const link = pastedYouTubeLink(question);
+        if (link) {
+          routeLinkFromSearch(link);
+          return;
+        }
         if (imported.length) {
           askBtn.disabled = true;
           $("linkBtn").disabled = true;
@@ -1128,6 +1175,7 @@ textarea:disabled {
             askBtn.disabled = false;
             $("linkBtn").disabled = false;
             $("clearLink").disabled = false;
+            syncMainButton();
           }
           return;
         }
@@ -1159,7 +1207,7 @@ textarea:disabled {
           resultsEl.textContent = String(err.message || err);
         } finally {
           askBtn.disabled = false;
-          askBtn.textContent = "Search";
+          syncMainButton();
         }
       });
 
