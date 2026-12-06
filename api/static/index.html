@@ -645,9 +645,11 @@ textarea:disabled {
               <summary>Import options</summary>
               <label for="linkDuration">Exact duration for one video (optional, e.g. 12:34)</label>
               <input id="linkDuration" type="text" placeholder="MM:SS or H:MM:SS" maxlength="9">
-              <label for="linkCode">Access code (if configured by the server)</label>
-              <input id="linkCode" type="password" autocomplete="off" maxlength="256"
-                     aria-label="Link mode access code">
+              <div id="linkCodeWrap" hidden>
+                <label for="linkCode">Access code</label>
+                <input id="linkCode" type="password" autocomplete="off" maxlength="256"
+                       aria-label="Link mode access code">
+              </div>
             </details>
           </form>
           <p id="linkStatus" role="status">Gemini generates transcripts and approximate timestamps.</p>
@@ -974,6 +976,7 @@ textarea:disabled {
 
       // ---------- public link mode ----------
       let imported = [];
+      let linkRequiresCode = true;
       $("linkMode").addEventListener("toggle", () => {
         if ($("linkMode").open) {
           $("setupCard").hidden = true;
@@ -987,7 +990,10 @@ textarea:disabled {
       const setLinkStatus = (message) => { $("linkStatus").textContent = message; };
       fetch("/link/status").then((r) => r.json()).then((data) => {
         if (data.enabled) {
+          linkRequiresCode = data.requires_access_code !== false;
+          $("linkCodeWrap").hidden = !linkRequiresCode;
           $("linkMode").hidden = false;
+          if (!linkRequiresCode) input.placeholder = "Paste a YouTube link to import, or ask a question";
           setLinkStatus(`Import a public video or playlist (up to ${data.max_videos} videos). Gemini timestamps are approximate.`);
           syncMainButton();
         }
@@ -995,13 +1001,17 @@ textarea:disabled {
 
       async function linkPost(path, payload) {
         const headers = { "Content-Type": "application/json" };
-        if ($("linkCode").value) headers["X-Link-Access-Code"] = $("linkCode").value.trim();
+        if (linkRequiresCode && $("linkCode").value) {
+          headers["X-Link-Access-Code"] = $("linkCode").value.trim();
+        }
         const response = await fetch(path, {
           method: "POST", headers, body: JSON.stringify(payload),
         });
         const data = await response.json();
         if (!response.ok) {
           if (response.status === 403) {
+            linkRequiresCode = true;
+            $("linkCodeWrap").hidden = false;
             $("importOptions").open = true;
             $("linkCode").focus();
           }
@@ -1058,13 +1068,23 @@ textarea:disabled {
         $("linkUrl").value = url;
         input.value = "";
         syncMainButton();
-        if ($("linkCode").value.trim()) {
+        if (!linkRequiresCode || $("linkCode").value.trim()) {
           $("linkForm").requestSubmit();
         } else {
           setLinkStatus("Link copied here. Enter your access code, then tap Import.");
           $("linkCode").focus();
         }
       }
+
+      function importOnPaste(event) {
+        if (linkRequiresCode || $("linkMode").hidden || askBtn.disabled) return;
+        const candidate = pastedYouTubeLink(event.clipboardData?.getData("text") || "");
+        if (!candidate) return;
+        event.preventDefault();
+        routeLinkFromSearch(candidate);
+      }
+      input.addEventListener("paste", importOnPaste);
+      $("linkUrl").addEventListener("paste", importOnPaste);
 
       function showMode() {
         const custom = imported.length > 0;
@@ -1135,6 +1155,10 @@ textarea:disabled {
           setLinkStatus(`Ready: ${fresh.length} video(s).${skips ? ` Skipped ${skips} unavailable video(s).` : ""} Gemini timestamps are approximate.${failures.length ? ` First issue: ${failures[0]}` : ""}`);
         } catch (err) {
           setLinkStatus(String(err.message || err) + (imported.length ? " Your previous import is still active." : ""));
+          if (String(err.message || err).includes("enter its exact duration")) {
+            $("importOptions").open = true;
+            $("linkDuration").focus();
+          }
         } finally {
           bot.disabled = false;
           $("clearLink").disabled = false;

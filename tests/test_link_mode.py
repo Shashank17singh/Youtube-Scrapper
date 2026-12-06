@@ -177,3 +177,22 @@ def test_manual_duration_for_single_video_when_metadata_unavailable(monkeypatch)
     assert result["next_start"] is None and result["duration"] == 149
     assert result["segments"][0]["start_sec"] == 0
     assert mode.transcript(VID1, duration_hint=151)["duration"] == 151
+
+
+def test_public_link_resolves_without_code(monkeypatch):
+    monkeypatch.setenv("YTRAG_ENABLE_LINK_MODE", "1")
+    monkeypatch.delenv("YTRAG_LINK_ACCESS_CODE", raising=False)
+    monkeypatch.setattr(mode.config, "GEMINI_API_KEY", "test-key")
+    client = TestClient(app, client=("public-link-test", 5050))
+    assert client.get("/link/status").json()["requires_access_code"] is False
+    r = client.post("/link/resolve", json={"url": f"https://youtu.be/{VID1}"})
+    assert r.status_code == 200
+    assert r.json()["videos"][0]["video_id"] == VID1
+    monkeypatch.setenv("YTRAG_LINK_ACCESS_CODE", "owner-access")
+    assert client.get("/link/status").json()["requires_access_code"] is True
+    assert (
+        client.post(
+            "/link/resolve", json={"url": f"https://youtu.be/{VID1}"}
+        ).status_code
+        == 403
+    )

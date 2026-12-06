@@ -133,7 +133,11 @@ def _link_action(request, action, *args):
 
 @app.get("/link/status")
 def link_status():
-    return {"enabled": link_mode.enabled(), "max_videos": link_mode.MAX_VIDEOS}
+    return {
+        "enabled": link_mode.enabled(),
+        "max_videos": link_mode.MAX_VIDEOS,
+        "requires_access_code": link_mode.requires_access_code(),
+    }
 
 
 @app.post("/link/resolve")

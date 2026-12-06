@@ -45,6 +45,10 @@ def enabled() -> bool:
     return os.getenv("YTRAG_ENABLE_LINK_MODE", "").lower() in {"1", "true", "yes"}
 
 
+def requires_access_code() -> bool:
+    return bool(os.getenv("YTRAG_LINK_ACCESS_CODE", ""))
+
+
 def authorize(provided: str) -> None:
     if not enabled():
         raise LinkError(404, "Link mode is not enabled on this server.")

@@ -205,8 +205,10 @@ restart the FastAPI app. Open **Use your own YouTube video or playlist** and
 paste a public video URL or the playlist's `/playlist?list=...` URL. Click a
 transcript line or an answer citation to seek in the embedded player. The
 built-in playlist still uses its original index. No key is sent to the browser.
-If hosting publicly, set `YTRAG_LINK_ACCESS_CODE` or put the routes behind
-authentication before enabling them, to protect the server's Gemini quota.
+When `YTRAG_LINK_ACCESS_CODE` is unset, pasting a valid YouTube URL in either
+input starts import automatically. Anyone who can access a public deployment
+can then spend its Gemini quota. Set `YTRAG_LINK_ACCESS_CODE` or add external
+authentication to limit access. The Gemini credential remains server-side.
 
 The playlist listing uses yt-dlp for metadata only, or the YouTube Data API if
 `YOUTUBE_DATA_API_KEY` is configured. This separate key is useful when YouTube
