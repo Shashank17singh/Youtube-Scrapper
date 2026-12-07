@@ -1,0 +1,38 @@
+name: Qdrant keepalive
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      QDRANT_URL: ${{ secrets.QDRANT_KEEPALIVE_URL }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_KEEPALIVE_KEY }}
+    steps:
+      - name: Check Qdrant Cloud without writing data
+        shell: bash
+        run: |
+          if [[ -z "$QDRANT_URL" || -z "$QDRANT_API_KEY" ]]; then
+            echo '::error::Configure QDRANT_KEEPALIVE_URL and QDRANT_KEEPALIVE_KEY in repository Actions secrets.'
+            exit 1
+          fi
+          endpoint="${QDRANT_URL%/}"
+          if [[ ! "$endpoint" =~ ^https://[a-zA-Z0-9.-]+\.cloud\.qdrant\.io(:6333)?$ ]]; then
+            echo '::error::Use the HTTPS Qdrant Cloud database endpoint, with no URL path.'
+            exit 1
+          fi
+          if ! code="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 10 --max-time 25 --header "api-key: $QDRANT_API_KEY" "$endpoint/collections")"; then
+            echo '::error::Could not connect to the Qdrant database endpoint.'
+            exit 1
+          fi
+          if [[ "$code" != 200 ]]; then
+            echo "::error::Qdrant check returned HTTP $code. Verify the key and cluster status."
+            exit 1
+          fi
+          echo 'Qdrant read-only check succeeded.'
