@@ -4,6 +4,12 @@ Ask questions about public YouTube videos and playlists. The app generates times
 
 [Open the live app](https://youtubescrapper-mb60.onrender.com/)
 
+## Verified scope and validation
+
+- **Functional / data scope:** Supports public single-video and playlist imports with timestamped transcript citations. [Evaluation fixtures](eval/golden.json) contain **4 refusal-check entries**, plus two retrieval templates excluded by the runner.
+- **Automated validation:** 38 pytest tests passed ([GitHub Actions run, 2026-12-18](https://github.com/Shashank17singh/Youtube-Scrapper/actions/runs/50376192253), commit `d990dfb`). No measured statement or branch coverage percentage was verified.
+- **Measurement limits:** The transcript corpus varies with imports. No completed ground-truth retrieval benchmark or verified transcription accuracy/latency result is recorded; citation timestamps may be approximate.
+
 ## Using the app
 
 1. Import a public video or playlist from the Search box or the dedicated import form. The hosted app does not require an access code.
