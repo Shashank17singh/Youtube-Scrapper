@@ -247,7 +247,7 @@ def resolve(url: str) -> dict:
 
 
 def _gemini(parts: list[dict], schema: dict | None = None) -> str:
-    model = os.getenv("YTRAG_LINK_GEMINI_MODEL", "gemini-3.5-flash").removeprefix(
+    model = os.getenv("YTRAG_LINK_GEMINI_MODEL", "gemini-3.1-flash-lite").removeprefix(
         "models/"
     )
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", model):

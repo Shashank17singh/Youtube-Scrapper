@@ -62,7 +62,7 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "") or os.getenv("GOOGLE_API_KEY", "")
 LLM_MODEL = os.getenv("YTRAG_LLM_MODEL", "")  # blank = per-backend default
 GROQ_MODEL = os.getenv("YTRAG_GROQ_MODEL", "openai/gpt-oss-120b")
-GEMINI_MODEL = os.getenv("YTRAG_GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_MODEL = os.getenv("YTRAG_GEMINI_MODEL", "gemini-3.1-flash-lite")
 REFUSAL = "Ye topic in lectures me cover nahi hua."
 MAX_QUESTION_CHARS = int(os.getenv("YTRAG_MAX_QUESTION_CHARS", 500))  # noqa: PLW1508
 RATE_LIMIT_REQUESTS = int(os.getenv("YTRAG_RATE_LIMIT_REQUESTS", 20))  # noqa: PLW1508
