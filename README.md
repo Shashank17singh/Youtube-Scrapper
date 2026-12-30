@@ -1,8 +1,23 @@
-# YouTube Scrapper
+<div align="center">
 
-Ask questions about public YouTube videos and playlists. The app generates timestamped transcripts with Gemini, answers from the imported material, and shows citations that open the relevant point in the embedded player.
+# YouTube Scrapper - Timestamped Video Transcripts & Q&A
 
-[Open the live app](https://youtubescrapper-mb60.onrender.com/)
+**Ask questions about public YouTube videos and playlists with Gemini timestamped transcripts, Qdrant retrieval, and cited player seek links**
+
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend%20API-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-Transcription-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20Index-DC244C?style=for-the-badge&logoColor=white)
+![Render](https://img.shields.io/badge/Render-Web%20App-46E3B7?style=for-the-badge&logo=render&logoColor=white)
+
+</div>
+
+---
+
+![YouTube Scrapper System Architecture](Youtube-Scrapper.jpg)
+
+> **Live Deployments:**
+> * **Interactive Web App:** [youtubescrapper-mb60.onrender.com](https://youtubescrapper-mb60.onrender.com/)
 
 ## Verified scope and validation
 
